@@ -1,0 +1,228 @@
+{
+  "name": "AI-Accounting-Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "سامانه ثبت هوشمند فاکتور",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "invoice_file",
+              "fieldType": "file",
+              "acceptFileTypes": ".pdf,.jpg,.jpeg,.png",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -224,
+        0
+      ],
+      "id": "140dfbf9-7643-4a5b-876a-8202c67bfdea",
+      "name": "On form submission",
+      "webhookId": "1f60f489-8b4c-4e10-863a-9705b3152de9"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "text": "اطلاعات این فاکتور را استخراج کن و خروجی را فقط و فقط در قالب JSON معتبر بدون هیچ متن اضافه و بدون علامت markdown برگردان. کلیدهای JSON باید دقیقاً این موارد باشند: vendor_name (نام فروشنده یا عنوان فاکتور)، total_amount (مبلغ کل فقط به صورت عدد انگلیسی بدون کاما و واحد پول)، currency (واحد پول)، items_count (تعداد ردیف کالاها)، confidence (امتیاز خوانایی از 1 تا 100).",
+        "inputType": "binary",
+        "binaryPropertyName": "invoice_file",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        -64
+      ],
+      "id": "3d850e19-52b3-4374-ba28-1fbee479b4c2",
+      "name": "Analyze an image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vl4tHql7eJNlvR0Q",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "541bb3a5-7519-4043-bcb6-3666d92fa09b",
+              "leftValue": "={{ $binary.invoice_file.mimeType }}",
+              "rightValue": "image",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        112,
+        0
+      ],
+      "id": "35f0cb11-92a6-4d60-a20d-2473452e76b0",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "text": "اطلاعات این فاکتور را استخراج کن و خروجی را فقط و فقط در قالب JSON معتبر بدون هیچ متن اضافه و بدون علامت markdown برگردان. کلیدهای JSON باید دقیقاً این موارد باشند: vendor_name (نام فروشنده یا عنوان فاکتور)، total_amount (مبلغ کل فقط به صورت عدد انگلیسی بدون کاما و واحد پول)، currency (واحد پول)، items_count (تعداد ردیف کالاها)، confidence (امتیاز خوانایی از 1 تا 100).",
+        "inputType": "binary",
+        "binaryPropertyName": "invoice_file",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        224
+      ],
+      "id": "5715e6c6-646d-4e2a-a487-b8e5bf4e0698",
+      "name": "Analyze document",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vl4tHql7eJNlvR0Q",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// استخراج متن خام خروجی از جمنای و حذف بک‌تیک‌های احتمالی مارک‌داون\nconst rawText = $input.first().json.content.parts[0].text;\nconst cleanText = rawText.replace(/```json|```/g, '').trim();\n\n// تبدیل متن به آبجکت JSON\nconst parsed = JSON.parse(cleanText);\n\n// تعریف قوانین حسابرسی (Audit Rules)\nconst MAX_AUTO_APPROVE_LIMIT = 5000000; // سقف تایید خودکار: ۵ میلیون تومان\nconst MIN_CONFIDENCE_SCORE = 80;      // حداقل امتیاز خوانایی قابل قبول\n\nlet auditStatus = \"Auto-Approved\";\nlet auditReason = \"مبلغ در محدوده مجاز و خوانایی سند تایید شده است.\";\n\nif (parsed.confidence < MIN_CONFIDENCE_SCORE) {\n  auditStatus = \"Manual Review Required\";\n  auditReason = \"کیفیت یا خوانایی سند پایین است.\";\n} else if (parsed.total_amount > MAX_AUTO_APPROVE_LIMIT) {\n  auditStatus = \"Pending Manager Approval\";\n  auditReason = \"مبلغ فاکتور بیش از سقف مجاز ۵ میلیون تومان است.\";\n}\n\nreturn [\n  {\n    json: {\n      invoice_date_processed: new Date().toISOString().split('T')[0],\n      vendor_name: parsed.vendor_name,\n      total_amount: parsed.total_amount,\n      currency: parsed.currency,\n      items_count: parsed.items_count,\n      confidence_score: parsed.confidence,\n      audit_status: auditStatus,\n      audit_reason: auditReason\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        224
+      ],
+      "id": "05790f10-309f-45a7-aba8-609d808b8a6a",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {
+          "fileName": "audited_invoice.csv"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        224
+      ],
+      "id": "92fa66ed-2471-4f7e-ae1c-6ebc491efbbd",
+      "name": "Convert to File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Analyze an image",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Analyze document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze document": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d0eeb6e8-75bc-43e9-bb08-8d61edd6dcbd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "39fdc039eab66ec8fc8153fc936d41c1bbdd66743691596931dbf20331a7dac4"
+  },
+  "nodeGroups": [],
+  "id": "sDavxuAdfEKmMIeQ",
+  "tags": []
+}

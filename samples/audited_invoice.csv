@@ -1,0 +1,2 @@
+﻿invoice_date_processed,vendor_name,total_amount,currency,items_count,confidence_score,audit_status,audit_reason
+2026-12-03,شرکت تجهیزات شبکه و سرور پارس,7500000,تومان,3,95,Pending Manager Approval,مبلغ فاکتور بیش از سقف مجاز ۵ میلیون تومان است.
